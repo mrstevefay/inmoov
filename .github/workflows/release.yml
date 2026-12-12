@@ -1,0 +1,36 @@
+name: Release
+
+# Builds the USB package and publishes it as a GitHub release.
+# Run it from the Actions tab: Release -> Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version tag, e.g. v1.0.0"
+        required: true
+        default: v1.0.0
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: app/go.mod
+      - name: Build
+        run: |
+          ./build.sh
+          cp "dist/RobotHead-USB/Robot Head.exe" dist/RobotHead.exe
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          gh release create "$VERSION" --target "$GITHUB_SHA" \
+            --title "Robot Head ${VERSION#v}" \
+            --notes "Download RobotHead-USB.zip and unzip it onto the USB stick. Windows 10/11, nothing to install. The exe is unsigned, so Windows shows 'More info, Run anyway' on first start." \
+            dist/RobotHead-USB.zip dist/RobotHead.exe docs/Instructions.pdf
