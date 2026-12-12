@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -44,8 +45,12 @@ func main() {
 	if p := os.Getenv("ROBOTHEAD_PORT"); p != "" {
 		cfg.ManualPort = p
 	}
+	if importLink(cfg) {
+		saveConfig(cfg)
+	}
 	robot := NewRobot(cfg)
 	go robot.ScanLoop()
+	brain := NewBrain(robot)
 
 	mux := http.NewServeMux()
 	sub, _ := fs.Sub(webFS, "web")
@@ -69,7 +74,9 @@ func main() {
 	mux.HandleFunc("/api/state", func(w http.ResponseWriter, q *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		json.NewEncoder(w).Encode(map[string]any{"status": robot.Snapshot(), "config": robot.Config(), "log": filepath.Join(dataDir(), "log.txt")})
+		c := robot.Config()
+		c.RelayToken = ""
+		json.NewEncoder(w).Encode(map[string]any{"status": robot.Snapshot(), "config": c, "log": filepath.Join(dataDir(), "log.txt")})
 	})
 
 	mux.HandleFunc("/api/events", func(w http.ResponseWriter, q *http.Request) {
@@ -157,6 +164,93 @@ func main() {
 		if _, ok := b["manualPort"]; ok {
 			robot.Rescan()
 		}
+	})
+
+	// ---------- the brain ----------
+
+	// Streams the reply as one JSON object per line.
+	mux.HandleFunc("/api/chat", func(w http.ResponseWriter, q *http.Request) {
+		if q.Method != http.MethodPost || !sameOrigin(q) {
+			http.Error(w, "no", http.StatusForbidden)
+			return
+		}
+		var in struct {
+			Text string `json:"text"`
+		}
+		json.NewDecoder(io.LimitReader(q.Body, 1<<16)).Decode(&in)
+		fl, _ := w.(http.Flusher)
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		w.Header().Set("Cache-Control", "no-store")
+		enc := json.NewEncoder(w)
+		brain.Chat(q.Context(), in.Text, func(e Event) {
+			enc.Encode(e)
+			if fl != nil {
+				fl.Flush()
+			}
+		})
+	})
+
+	mux.HandleFunc("/api/hear", func(w http.ResponseWriter, q *http.Request) {
+		if q.Method != http.MethodPost || !sameOrigin(q) {
+			http.Error(w, "no", http.StatusForbidden)
+			return
+		}
+		wav, _ := io.ReadAll(io.LimitReader(q.Body, 2<<20))
+		text, fail := brain.Hear(wav)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"text": text, "fail": fail})
+	})
+
+	post("/api/snapshot", func(b map[string]any) { brain.Snapshot(str(b, "jpeg")) })
+
+	mux.HandleFunc("/api/brain", func(w http.ResponseWriter, q *http.Request) {
+		if !sameOrigin(q) {
+			http.Error(w, "no", http.StatusForbidden)
+			return
+		}
+		if q.Method == http.MethodPost {
+			b := map[string]any{}
+			json.NewDecoder(io.LimitReader(q.Body, 1<<16)).Decode(&b)
+			if _, ok := b["reset"]; ok {
+				brain.Reset()
+			}
+			if i, ok := b["forget"].(float64); ok {
+				brain.memory.Forget(int(i))
+			}
+			robot.UpdatePrefs(func(c *Config) {
+				set := func(k string, dst *string, max int) {
+					if v, ok := b[k].(string); ok {
+						v = strings.TrimSpace(v)
+						if len(v) > max {
+							v = v[:max]
+						}
+						*dst = v
+					}
+				}
+				set("robotName", &c.RobotName, 30)
+				set("ownerName", &c.OwnerName, 30)
+				set("town", &c.Town, 40)
+				set("relayURL", &c.RelayURL, 200)
+				set("relayToken", &c.RelayToken, 200)
+				if c.RobotName == "" {
+					c.RobotName = "Robbie"
+				}
+				if c.Town == "" {
+					c.Town = "Dublin"
+				}
+			})
+		}
+		c := robot.Config()
+		out := map[string]any{
+			"robotName": c.RobotName, "ownerName": c.OwnerName, "town": c.Town,
+			"linked": c.RelayURL != "" && c.RelayToken != "", "memory": brain.memory.List(),
+		}
+		if q.URL.Query().Get("ping") != "" {
+			out["ping"] = brain.Ping()
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		json.NewEncoder(w).Encode(out)
 	})
 
 	// Close the program when its window has been closed.

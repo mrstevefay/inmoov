@@ -77,6 +77,24 @@
   .cam span { position: absolute; left: .5rem; bottom: .4rem; color: #fff; font-size: .8rem; background: #0008; padding: .1rem .4rem; border-radius: .3rem; }
   details summary { cursor: pointer; color: var(--blue); margin-top: .5rem; }
   .camPick label { display: block; margin: .3rem 0; }
+  .hero { text-align: center; padding: 1.6rem 1.2rem 1.4rem; }
+  .orb { width: 9rem; height: 9rem; border-radius: 50%; margin: .2rem auto 1rem; background: #c9c4b8; display: grid; place-items: center; font-size: 4rem; transition: background .3s; }
+  .orb.listening { background: var(--go); animation: breathe 2s ease-in-out infinite; }
+  .orb.hearing { background: #2fa36b; transform: scale(1.12); }
+  .orb.thinking { background: var(--blue); animation: breathe .9s ease-in-out infinite; }
+  .orb.speaking { background: #c97a00; animation: breathe .5s ease-in-out infinite; }
+  @keyframes breathe { 50% { transform: scale(1.08); } }
+  @media (prefers-reduced-motion: reduce) { .orb, .spin { animation: none !important; } }
+  #talkState { font-size: 1.7rem; font-weight: 600; min-height: 2.4rem; }
+  button.huge { font: inherit; font-size: 1.7rem; font-weight: 700; padding: 1.1rem 2.6rem; border-radius: 1rem; border: 0; cursor: pointer; margin: 1rem 0 .4rem; }
+  .caption { font-size: 1.25rem; margin: .5rem auto; max-width: 44rem; min-height: 1.6rem; }
+  .caption.heard { color: var(--soft); }
+  .caption.said { font-weight: 600; }
+  #typeRow { justify-content: center; margin-top: .8rem; }
+  #typeRow input { flex: 1 1 16rem; max-width: 30rem; }
+  .fam label { display: block; margin: .5rem 0; }
+  .fam input[type=text], .fam input[type=password] { width: 100%; max-width: 30rem; display: block; }
+  .linkbtn { background: none; border: 0; color: var(--blue); font: inherit; font-size: .9rem; cursor: pointer; text-decoration: underline; padding: 0; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -84,7 +102,8 @@
 <header>
   <h1>🤖 Robot Head</h1>
   <nav>
-    <button data-tab="control" class="on">Control</button>
+    <button data-tab="home" class="on">Home</button>
+    <button data-tab="control">Manual</button>
     <button data-tab="setup">Set-up</button>
     <button data-tab="help">Help</button>
   </nav>
@@ -93,8 +112,29 @@
 <main>
   <div id="banner" class="wait" role="status" aria-live="polite"></div>
 
+  <!-- ================= HOME ================= -->
+  <section id="tab-home">
+    <div class="card hero">
+      <div class="orb" id="orb" aria-hidden="true">🤖</div>
+      <div id="talkState" role="status" aria-live="polite">Press the button and say hello</div>
+      <button class="huge go" id="talkBtn">🎤 Talk to me</button>
+      <div class="caption heard" id="heardTxt"></div>
+      <div class="caption said" id="saidTxt"></div>
+      <form class="row" id="typeRow" hidden>
+        <input type="text" id="typeTxt" placeholder="Or type here instead of speaking" aria-label="Type to the robot">
+        <button class="btn" type="submit">Send</button>
+      </form>
+    </div>
+    <div class="card">
+      <div class="row">
+        <button class="btn" id="companyBtn">Keep me company</button>
+        <span class="soft">The robot stays awake, watches the room and says hello when it sees someone. It does not listen.</span>
+      </div>
+    </div>
+  </section>
+
   <!-- ================= CONTROL ================= -->
-  <section id="tab-control">
+  <section id="tab-control" hidden>
     <div class="card" id="firstRun" hidden>
       <h2>First time?</h2>
       <p>Before moving the head, show the program how far each part can safely move. It takes about five minutes and you only do it once.</p>
@@ -231,6 +271,24 @@
       <button class="btn" id="reinstallBtn">Re-install the robot program</button>
       <p class="soft">If you ask someone for help, send them this file: <code id="logPath"></code></p>
     </div>
+    <div class="card">
+      <button class="linkbtn" id="famOpen">For the family helper</button>
+      <div class="fam" id="fam" hidden>
+        <h2 style="margin-top:.8rem">The robot's brain</h2>
+        <p id="famState" class="soft">Checking…</p>
+        <label>The robot's name <input type="text" id="fRobot" maxlength="30"></label>
+        <label>Its owner's first name <input type="text" id="fOwner" maxlength="30"></label>
+        <label>Nearest town (for the weather) <input type="text" id="fTown" maxlength="40"></label>
+        <details>
+          <summary>Connection</summary>
+          <label>Relay address <input type="text" id="fUrl" placeholder="https://…"></label>
+          <label>Pass <input type="password" id="fTok" placeholder="leave empty to keep the current one" autocomplete="off"></label>
+        </details>
+        <div class="row" style="margin-top:.6rem"><button class="btn blue" id="famSave">Save</button><span class="soft" id="famSaved"></span></div>
+        <h2 style="margin-top:1rem">What it remembers</h2>
+        <ul id="famMem"></ul>
+      </div>
+    </div>
   </section>
 </main>
 
@@ -248,7 +306,7 @@ function api(name, body) {
 // ---------- tabs ----------
 function showTab(t) {
   for (const b of document.querySelectorAll('nav button')) b.classList.toggle('on', b.dataset.tab === t);
-  for (const s of ['control', 'setup', 'help']) $('#tab-' + s).hidden = s !== t;
+  for (const s of ['home', 'control', 'setup', 'help']) $('#tab-' + s).hidden = s !== t;
   window.scrollTo(0, 0);
 }
 for (const b of document.querySelectorAll('nav button')) b.onclick = () => showTab(b.dataset.tab);
@@ -340,24 +398,33 @@ function loadVoices() {
   const want = config && config.voice;
   $('#voice').innerHTML = voices.map(v => `<option ${v.name === want ? 'selected' : ''} value="${esc(v.name)}">${esc(v.name.replace(/^Microsoft /, ''))}</option>`).join('');
   $('#voice').hidden = voices.length === 0;
+  if (voices.length && !(config && config.voice)) { const v = pickVoice(); if (v) $('#voice').value = v.name; }
 }
 if ('speechSynthesis' in window) { speechSynthesis.onvoiceschanged = loadVoices; }
 $('#voice').onchange = () => api('prefs', { voice: $('#voice').value });
 
 function jaw(pos) { if (status.awake) api('jaw', { pos }); }
 function stopFlap() { clearInterval(flap); flap = null; jaw(0); }
-function say(text) {
-  text = (text || '').trim();
-  if (!text || !('speechSynthesis' in window)) return;
-  speechSynthesis.cancel(); stopFlap();
+function pickVoice() {
+  const chosen = voices.find(v => v.name === $('#voice').value && config && config.voice);
+  if (chosen) return chosen;
+  const rank = v => (/en-IE/i.test(v.lang) ? 0 : /en-GB/i.test(v.lang) ? 2 : /^en/i.test(v.lang) ? 4 : 9) + (/natural/i.test(v.name) ? 0 : 1);
+  return voices.slice().sort((a, b) => rank(a) - rank(b))[0];
+}
+// Speak one piece of text with the jaw moving; calls done() exactly once.
+function speakOne(text, done) {
+  let finished = false, closeT = null, guard = null;
+  const end = () => { if (finished) return; finished = true; clearTimeout(closeT); clearTimeout(guard); stopFlap(); done && done(); };
+  if (!('speechSynthesis' in window)) { setTimeout(end, 60 * text.length); return; }
   const u = new SpeechSynthesisUtterance(text);
-  const v = voices.find(v => v.name === $('#voice').value);
+  const v = pickVoice();
   if (v) u.voice = v;
   u.rate = 0.95;
-  let gotBoundary = false, closeT = null;
+  let gotBoundary = false;
   u.onstart = () => {
-    // fallback rhythm for voices that do not report word timing
-    let open = false;
+    clearTimeout(guard); guard = setTimeout(end, 4000 + 110 * text.length); // never get stuck "speaking"
+    let open = false; // fallback rhythm for voices that do not report word timing
+    clearInterval(flap);
     flap = setInterval(() => { if (!gotBoundary) { open = !open; jaw(open ? 0.8 : 0.1); } }, 190);
   };
   u.onboundary = e => {
@@ -368,8 +435,16 @@ function say(text) {
     clearTimeout(closeT);
     closeT = setTimeout(() => jaw(0.1), Math.min(260, 90 + len * 25));
   };
-  u.onend = u.onerror = () => { clearTimeout(closeT); stopFlap(); };
+  u.onend = u.onerror = end;
+  guard = setTimeout(end, 3500); // the voice never started (no speakers, no voices)
   speechSynthesis.speak(u);
+}
+function say(text) {
+  text = (text || '').trim();
+  if (!text) return;
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  sayQ.length = 0; stopFlap();
+  speakOne(text);
 }
 $('#sayBtn').onclick = () => say($('#say').value);
 $('#hushBtn').onclick = () => { speechSynthesis.cancel(); stopFlap(); };
@@ -387,6 +462,267 @@ function renderPhrases() {
     config.phrases.splice(+b.dataset.del, 1); api('prefs', { phrases: config.phrases }); renderPhrases();
   };
 }
+
+// ---------- talking with the robot ----------
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const talk = { on: false, state: 'off', bye: false, fatal: false, last: 0, stream: null, ctx: null };
+let company = false, brainInfo = { ownerName: '', robotName: 'Robbie' };
+const sayQ = []; let speaking = false, qDone = null;
+const LABEL = { off: 'Press the button and say hello', listening: 'Listening…', hearing: 'Listening…', thinking: 'Thinking…', speaking: 'Speaking…' };
+const FAILS = {
+  setup: 'My brain is not connected yet. Ask Steve to connect it.',
+  nokey: 'My brain is not connected yet. Ask Steve to connect it.',
+  offline: 'I cannot reach the internet just now. Check the wifi and try me again.',
+  cap: 'I have talked enough for today. Let us chat again tomorrow.',
+  mic: 'I cannot hear you. Is the microphone plugged in?',
+  busy: 'Sorry, I lost my train of thought. Say that again?',
+  trouble: 'Sorry, I lost my train of thought. Say that again?',
+};
+const FATAL = ['setup', 'nokey', 'offline', 'cap', 'mic'];
+
+function setTalk(state, msg) {
+  talk.state = state;
+  $('#orb').className = 'orb ' + state;
+  $('#talkState').textContent = msg || LABEL[state] || '';
+}
+function renderTalk() {
+  const b = $('#talkBtn');
+  b.textContent = talk.on ? '✋ Finish' : '🎤 Talk to me';
+  b.className = 'huge ' + (talk.on ? 'stop' : 'go');
+  $('#typeRow').hidden = !talk.on;
+  $('#companyBtn').textContent = company ? 'Stop keeping me company' : 'Keep me company';
+  $('#companyBtn').classList.toggle('on', company);
+  $('#companyBtn').disabled = talk.on;
+}
+function enqueue(text) {
+  $('#saidTxt').textContent = ($('#saidTxt').textContent + ' ' + text).trim();
+  sayQ.push(text); pump();
+}
+function pump() {
+  if (speaking) return;
+  const t = sayQ.shift();
+  if (t == null) { if (qDone) { const f = qDone; qDone = null; f(); } return; }
+  speaking = true;
+  if (talk.on) setTalk('speaking');
+  speakOne(t, () => { speaking = false; pump(); });
+}
+function whenQuiet(f) { if (!speaking && !sayQ.length) f(); else qDone = f; }
+
+// wake the body, open the eyes and look at whoever is there
+async function bodyOn() {
+  if (status.state !== 'connected') return;
+  if (!status.awake) await api('wake');
+  if (!camOn) await camStart();
+  if (camOn) await api('follow', { on: true });
+}
+async function bodyOff() {
+  if (camOn) camStop();
+  if (status.state !== 'connected') return;
+  await api('action', { name: 'centre' });
+  await sleep(1500);
+  await api('relax');
+}
+const hello = () => {
+  const n = brainInfo.ownerName ? ', ' + brainInfo.ownerName : '';
+  const h = new Date().getHours();
+  return (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening') + n + '.';
+};
+
+async function startTalk() {
+  if (talk.on) return;
+  if (status.state === 'connected' && !config.setupDone) { showTab('setup'); return; }
+  if (company) { company = false; }
+  talk.on = true; talk.bye = talk.fatal = false;
+  $('#heardTxt').textContent = ''; $('#saidTxt').textContent = '';
+  renderTalk(); setTalk('thinking', 'Waking up…');
+  try { brainInfo = await (await fetch('/api/brain')).json(); } catch (e) {}
+  api('brain', { reset: true });
+  await bodyOn();
+  if (!talk.on) return;
+  try { await micStart(); } catch (e) { return failTalk('mic'); }
+  enqueue(hello() + ' I am listening.');
+  whenQuiet(listen);
+}
+async function endTalk() {
+  if (!talk.on) return;
+  talk.on = false;
+  micStop();
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  sayQ.length = 0; qDone = null; speaking = false; stopFlap();
+  setTalk('off'); renderTalk();
+  api('brain', { reset: true });
+  await bodyOff();
+}
+function failTalk(code) {
+  $('#saidTxt').textContent = '';
+  enqueue(FAILS[code] || FAILS.trouble);
+  if (FATAL.includes(code)) whenQuiet(endTalk); else whenQuiet(listen);
+}
+function listen() {
+  if (!talk.on) return;
+  if (talk.bye || talk.fatal) return endTalk();
+  setTimeout(() => { if (talk.on && !speaking) { vadReset(); talk.last = Date.now(); setTalk('listening'); } }, 350);
+}
+setInterval(() => { // nobody has spoken for three minutes
+  if (talk.on && talk.state === 'listening' && Date.now() - talk.last > 180000) {
+    talk.bye = true; setTalk('speaking');
+    enqueue('I will have a rest now. Press the button when you want me.'); whenQuiet(endTalk);
+  }
+}, 5000);
+
+async function chat(text) {
+  if (!talk.on) return;
+  talk.last = Date.now();
+  $('#heardTxt').textContent = '“' + text + '”'; $('#saidTxt').textContent = '';
+  if (/\b(good ?bye|bye bye|bye now|bye for now|go to sleep|good ?night)\b/i.test(text)) talk.bye = true;
+  setTalk('thinking');
+  let fail = null;
+  try {
+    const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+    const rd = r.body.getReader(), dec = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { done, value } = await rd.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (!line) continue;
+        const ev = JSON.parse(line);
+        if (ev.t === 'say') enqueue(ev.text);
+        else if (ev.t === 'look') sendSnapshot();
+        else if (ev.t === 'fail') fail = ev.text;
+      }
+    }
+  } catch (e) { fail = 'offline'; }
+  if (!talk.on) return;
+  if (fail) { if (FATAL.includes(fail)) talk.fatal = true; enqueue(FAILS[fail] || FAILS.trouble); }
+  whenQuiet(listen);
+}
+function sendSnapshot() {
+  const v = document.querySelector('#cams video');
+  let jpeg = '';
+  if (v && v.videoWidth) {
+    const c = document.createElement('canvas'); c.width = 640; c.height = 480;
+    c.getContext('2d').drawImage(v, 0, 0, 640, 480);
+    jpeg = c.toDataURL('image/jpeg', 0.8).split(',')[1];
+  }
+  api('snapshot', { jpeg });
+}
+
+// --- microphone: cut out each thing he says and send it to be understood
+const vad = { floor: 0.005, speech: false, hot: 0, quiet: 0, total: 0, chunks: [], pre: [] };
+function vadReset() { vad.speech = false; vad.hot = 0; vad.quiet = 0; vad.total = 0; vad.chunks = []; vad.pre = []; }
+async function micStart() {
+  talk.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const ctx = talk.ctx = new AudioContext();
+  const src = ctx.createMediaStreamSource(talk.stream);
+  const node = ctx.createScriptProcessor(4096, 1, 1);
+  const mute = ctx.createGain(); mute.gain.value = 0;
+  src.connect(node); node.connect(mute); mute.connect(ctx.destination);
+  vadReset();
+  node.onaudioprocess = e => onAudio(e.inputBuffer.getChannelData(0), ctx.sampleRate);
+}
+function micStop() {
+  if (talk.stream) talk.stream.getTracks().forEach(t => t.stop());
+  if (talk.ctx) talk.ctx.close().catch(() => {});
+  talk.stream = talk.ctx = null;
+}
+function onAudio(buf, rate) {
+  if (talk.state !== 'listening' && talk.state !== 'hearing') return; // deaf while thinking or speaking
+  let sum = 0;
+  for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+  const rms = Math.sqrt(sum / buf.length), ms = buf.length / rate * 1000;
+  if (!vad.speech) vad.floor = vad.floor * 0.95 + Math.min(rms, vad.floor * 2 + 0.001) * 0.05; // room noise
+  const loud = rms > Math.max(0.015, vad.floor * 3.5);
+  const copy = new Float32Array(buf);
+  if (!vad.speech) {
+    vad.pre.push(copy); if (vad.pre.length > 4) vad.pre.shift();
+    vad.hot = loud ? vad.hot + 1 : 0;
+    if (vad.hot >= 2) { vad.speech = true; vad.chunks = vad.pre; vad.pre = []; vad.quiet = 0; vad.total = vad.chunks.length * ms; setTalk('hearing'); }
+    return;
+  }
+  vad.chunks.push(copy); vad.total += ms; vad.quiet = loud ? 0 : vad.quiet + ms;
+  if (vad.quiet < 900 && vad.total < 20000) return;
+  const chunks = vad.chunks, spoken = vad.total - vad.quiet;
+  vadReset();
+  if (spoken < 350) { setTalk('listening'); return; } // a cough or a door
+  setTalk('thinking');
+  hear(toWav(chunks, rate));
+}
+function toWav(chunks, rate) {
+  const n = chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n);
+  let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
+  const step = rate / 16000, len = Math.floor(n / step), out = new DataView(new ArrayBuffer(44 + len * 2));
+  const str = (p, t) => { for (let i = 0; i < t.length; i++) out.setUint8(p + i, t.charCodeAt(i)); };
+  str(0, 'RIFF'); out.setUint32(4, 36 + len * 2, true); str(8, 'WAVEfmt '); out.setUint32(16, 16, true);
+  out.setUint16(20, 1, true); out.setUint16(22, 1, true); out.setUint32(24, 16000, true); out.setUint32(28, 32000, true);
+  out.setUint16(32, 2, true); out.setUint16(34, 16, true); str(36, 'data'); out.setUint32(40, len * 2, true);
+  for (let i = 0; i < len; i++) { // average each group of samples down to 16 kHz
+    const a = Math.floor(i * step), b = Math.max(a + 1, Math.floor((i + 1) * step));
+    let s = 0; for (let j = a; j < b; j++) s += all[j];
+    out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s / (b - a))) * 32767, true);
+  }
+  return out.buffer;
+}
+async function hear(wav) {
+  let r = { text: '', fail: 'offline' };
+  try { r = await (await fetch('/api/hear', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav })).json(); } catch (e) {}
+  if (!talk.on) return;
+  if (r.fail) return failTalk(r.fail);
+  const t = (r.text || '').trim();
+  if (!t || /^(thanks? (you|for watching)[.!]?|you[.!]?|[.\s]*)$/i.test(t)) return listen(); // noise
+  chat(t);
+}
+$('#talkBtn').onclick = () => talk.on ? endTalk() : startTalk();
+$('#typeRow').onsubmit = e => {
+  e.preventDefault();
+  const t = $('#typeTxt').value.trim();
+  if (!t || !talk.on || talk.state === 'thinking') return;
+  $('#typeTxt').value = '';
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  sayQ.length = 0; qDone = null; speaking = false; stopFlap();
+  chat(t);
+};
+$('#companyBtn').onclick = async () => {
+  if (talk.on) return;
+  if (company) { company = false; renderTalk(); await bodyOff(); return; }
+  if (status.state !== 'connected') { $('#talkState').textContent = 'Plug the robot in first.'; return; }
+  if (!config.setupDone) { showTab('setup'); return; }
+  try { brainInfo = await (await fetch('/api/brain')).json(); } catch (e) {}
+  company = true; lastFace = 0; renderTalk();
+  await bodyOn();
+};
+
+// ---------- family helper ----------
+async function loadFamily(ping) {
+  const b = await (await fetch('/api/brain' + (ping ? '?ping=1' : ''))).json();
+  brainInfo = b;
+  $('#fRobot').value = b.robotName || ''; $('#fOwner').value = b.ownerName || ''; $('#fTown').value = b.town || '';
+  if (b.ping) {
+    const p = b.ping, m = {
+      ok: `✔ Brain connected. ${p.chatsLeft} replies left today.`, nokey: '✖ The relay is reachable but has no Claude key yet.',
+      setup: '✖ Not connected: the relay address or pass is missing or wrong.', offline: '✖ The relay cannot be reached. Is this computer online?',
+    };
+    $('#famState').textContent = m[p.state] || '✖ Something is wrong with the relay.';
+  }
+  $('#famMem').innerHTML = (b.memory || []).length
+    ? b.memory.map((f, i) => `<li>${esc(f)} <button class="linkbtn" data-forget="${i}">forget</button></li>`).join('')
+    : '<li class="soft">Nothing yet.</li>';
+  for (const x of document.querySelectorAll('[data-forget]')) x.onclick = async () => {
+    await fetch('/api/brain', { method: 'POST', body: JSON.stringify({ forget: +x.dataset.forget }) }); loadFamily(false);
+  };
+}
+$('#famOpen').onclick = () => { $('#fam').hidden = !$('#fam').hidden; if (!$('#fam').hidden) loadFamily(true); };
+$('#famSave').onclick = async () => {
+  const body = { robotName: $('#fRobot').value, ownerName: $('#fOwner').value, town: $('#fTown').value };
+  if ($('#fUrl').value.trim()) body.relayURL = $('#fUrl').value.trim();
+  if ($('#fTok').value.trim()) body.relayToken = $('#fTok').value.trim();
+  await fetch('/api/brain', { method: 'POST', body: JSON.stringify(body) });
+  $('#fTok').value = ''; $('#famSaved').textContent = 'Saved.'; $('#famState').textContent = 'Checking…';
+  loadFamily(true);
+};
 
 // ---------- cameras ----------
 let camOn = false, camStreams = [], allCams = [], classify = null, detMem = null, detTimer = null, busyTrack = false, lastFace = 0;
@@ -467,6 +803,7 @@ function detect() {
   const f = dets[0];
   window._lastDet = f || null;
   if (f) {
+    if (company && !talk.on && !speaking && Date.now() - lastFace > 60000) { speaking = true; speakOne(hello() + ' Nice to see you.', () => { speaking = false; }); }
     lastFace = Date.now();
     o.lineWidth = 3; o.strokeStyle = '#3ddc84'; o.strokeRect(f[1] - f[2] / 2, f[0] - f[2] / 2, f[2], f[2]);
     if (status.follow && !busyTrack) {
@@ -570,7 +907,7 @@ $('#speed').onchange = e => api('prefs', { speed: +e.target.value });
 $('#reinstallBtn').onclick = () => { if (confirm('Put a fresh copy of the robot program onto the board? This takes about a minute.')) api('install'); };
 
 // ---------- start ----------
-function render() { renderBanner(); if (config) { renderControl(); renderHelp(); } }
+function render() { renderBanner(); if (config) { renderControl(); renderHelp(); renderTalk(); } }
 let lastBoard = null;
 async function start() {
   const r = await (await fetch('/api/state')).json();

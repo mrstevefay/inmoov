@@ -1,0 +1,15 @@
+# For maintaining the relay by hand with `npx wrangler deploy`.
+# Secrets (set once, never committed):
+#   npx wrangler secret put ANTHROPIC_API_KEY
+#   npx wrangler secret put DEVICE_TOKEN
+name = "robot-head-relay"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[ai]
+binding = "AI"
+
+[[kv_namespaces]]
+binding = "KV"
+id = "8ebcd7fb2b174ceda92676dc8da50653"

@@ -774,3 +774,32 @@ func (r *Robot) Track(ex, ey float64) {
 	axis("eyex", "turn", ex)
 	axis("eyey", "neck", -ey) // lower in the picture means look down
 }
+
+// Gesture plays a canned move on top of whatever the head is doing (for
+// example following a face) without switching that off. Offsets are taken
+// from where each part is now, so the head ends up where it started.
+func (r *Robot) Gesture(name string) {
+	steps, ok := actions[name]
+	if !ok {
+		return
+	}
+	r.mu.Lock()
+	base := map[string]float64{}
+	for k, v := range r.pos {
+		base[k] = v
+	}
+	gen := r.connGen
+	r.mu.Unlock()
+	go func() {
+		for _, s := range steps {
+			r.mu.Lock()
+			ok := r.connGen == gen && r.st.Awake
+			r.mu.Unlock()
+			if !ok {
+				return
+			}
+			r.moveP(s.id, clamp(base[s.id]+s.off, 0, 1), 1)
+			time.Sleep(s.wait)
+		}
+	}()
+}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 )
 
@@ -32,8 +33,13 @@ type Config struct {
 	ManualPort string   `json:"manualPort"`
 	Cameras    []string `json:"cameras"` // names of the cameras in the head; empty = guess
 	CamChosen  bool     `json:"camChosen"`
-	FlipX      bool     `json:"flipX"` // face following goes the wrong way sideways
-	FlipY      bool     `json:"flipY"` // ... or up/down
+	FlipX      bool     `json:"flipX"`      // face following goes the wrong way sideways
+	FlipY      bool     `json:"flipY"`      // ... or up/down
+	RelayURL   string   `json:"relayURL"`   // where the robot's brain is reached
+	RelayToken string   `json:"relayToken"` // this robot's pass for the relay
+	RobotName  string   `json:"robotName"`
+	OwnerName  string   `json:"ownerName"`
+	Town       string   `json:"town"`
 	Parts      []Part   `json:"parts"`
 }
 
@@ -46,7 +52,9 @@ var defaultPins = map[string]map[string]int{
 
 func defaultConfig() *Config {
 	return &Config{
-		Speed: 60,
+		Speed:     60,
+		RobotName: "Robbie",
+		Town:      "Dublin",
 		Phrases: []string{
 			"Hello! I am awake.",
 			"Nice to meet you.",
@@ -98,7 +106,36 @@ func loadConfig() *Config {
 	if c.Speed <= 0 {
 		c.Speed = def.Speed
 	}
+	if c.RobotName == "" {
+		c.RobotName = def.RobotName
+	}
+	if c.Town == "" {
+		c.Town = def.Town
+	}
 	return &c
+}
+
+// importLink reads robot-link.txt from beside the program (line 1: relay
+// address, line 2: pass) so the brain can be connected, or re-keyed, by
+// dropping a file on the USB stick.
+func importLink(c *Config) bool {
+	exe, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	b, err := os.ReadFile(filepath.Join(filepath.Dir(exe), "robot-link.txt"))
+	if err != nil {
+		return false
+	}
+	f := strings.Fields(string(b))
+	if len(f) < 2 || !strings.HasPrefix(f[0], "https://") {
+		return false
+	}
+	if c.RelayURL == f[0] && c.RelayToken == f[1] {
+		return false
+	}
+	c.RelayURL, c.RelayToken = f[0], f[1]
+	return true
 }
 
 func saveConfig(c *Config) {
