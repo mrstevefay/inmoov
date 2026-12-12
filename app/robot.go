@@ -38,6 +38,7 @@ type Status struct {
 	Message string             `json:"message"`
 	Awake   bool               `json:"awake"`
 	Alive   bool               `json:"alive"`
+	Follow  bool               `json:"follow"`
 	Ports   []PortInfo         `json:"ports"`
 	Pos     map[string]float64 `json:"pos"`
 }
@@ -354,7 +355,7 @@ func (r *Robot) connected(sp serial.Port, name, board string) {
 		go saveConfig(r.cfgCopyLocked())
 	}
 	r.st.State, r.st.Port, r.st.Board, r.st.Message = "connected", name, board, ""
-	r.st.Awake, r.st.Alive = false, false
+	r.st.Awake, r.st.Alive, r.st.Follow = false, false, false
 	r.notifyLocked()
 	r.mu.Unlock()
 	log.Printf("connected on %s (%s)", name, board)
@@ -392,7 +393,7 @@ func (r *Robot) disconnect(gen int, msg string) {
 	r.connGen++
 	r.actGen++
 	r.st.State, r.st.Port, r.st.Message = "searching", "", msg
-	r.st.Awake, r.st.Alive = false, false
+	r.st.Awake, r.st.Alive, r.st.Follow = false, false, false
 	r.notifyLocked()
 	r.mu.Unlock()
 	sp.Close()
@@ -498,8 +499,8 @@ func speedFactor(id string) float64 {
 func (r *Robot) cancelActions() {
 	r.mu.Lock()
 	r.actGen++
-	if r.st.Alive {
-		r.st.Alive = false
+	if r.st.Alive || r.st.Follow {
+		r.st.Alive, r.st.Follow = false, false
 		r.notifyLocked()
 	}
 	r.mu.Unlock()
@@ -602,7 +603,7 @@ func (r *Robot) Relax() {
 	for i := range r.attached {
 		r.attached[i] = false
 	}
-	r.st.Awake = false
+	r.st.Awake, r.st.Follow = false, false
 	r.notifyLocked()
 	r.mu.Unlock()
 	r.send("X")
@@ -706,4 +707,70 @@ func (r *Robot) Alive(on bool) {
 			}
 		}
 	}()
+}
+
+// ---------- following a face seen by the eye cameras ----------
+
+// Follow switches face following on or off. The screen does the seeing and
+// reports where the face is with Track.
+func (r *Robot) Follow(on bool) {
+	r.cancelActions()
+	if !on {
+		return
+	}
+	r.mu.Lock()
+	if r.st.Awake && r.st.State == "connected" {
+		r.st.Follow = true
+		r.notifyLocked()
+	}
+	r.mu.Unlock()
+}
+
+// Track is told how far the face is from the middle of the picture:
+// ex -1 (far left) .. +1 (far right), ey -1 (top) .. +1 (bottom).
+// The cameras sit in the eyes, so the eyes steer until the face is centred
+// and the head then turns to bring the eyes back to straight ahead.
+func (r *Robot) Track(ex, ey float64) {
+	r.mu.Lock()
+	if !r.st.Follow || !r.st.Awake {
+		r.mu.Unlock()
+		return
+	}
+	if r.cfg.FlipX {
+		ex = -ex
+	}
+	if r.cfg.FlipY {
+		ey = -ey
+	}
+	fitted := map[string]bool{}
+	rest := map[string]float64{}
+	pos := map[string]float64{}
+	for _, p := range r.cfg.Parts {
+		fitted[p.ID] = p.Fitted
+		rest[p.ID] = restP(p)
+		pos[p.ID] = r.pos[p.ID]
+	}
+	r.mu.Unlock()
+
+	ex, ey = clamp(ex, -1, 1), clamp(ey, -1, 1)
+	const dead = 0.08
+	axis := func(eye, head string, err float64) {
+		if fitted[eye] {
+			if err > dead || err < -dead {
+				pos[eye] = clamp(pos[eye]+0.3*err, 0, 1)
+				r.moveP(eye, pos[eye], 1)
+			}
+			// head chases the eyes
+			off := pos[eye] - rest[eye]
+			if fitted[head] && (off > 0.12 || off < -0.12) {
+				r.moveP(head, pos[head]+0.07*off, 1)
+			}
+			return
+		}
+		if fitted[head] && (err > dead || err < -dead) {
+			r.moveP(head, pos[head]+0.08*err, 1)
+		}
+	}
+	axis("eyex", "turn", ex)
+	axis("eyey", "neck", -ey) // lower in the picture means look down
 }

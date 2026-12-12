@@ -108,6 +108,8 @@ func main() {
 	post("/api/relax", func(b map[string]any) { robot.Relax() })
 	post("/api/action", func(b map[string]any) { robot.Action(str(b, "name")) })
 	post("/api/alive", func(b map[string]any) { on, _ := b["on"].(bool); robot.Alive(on) })
+	post("/api/follow", func(b map[string]any) { on, _ := b["on"].(bool); robot.Follow(on) })
+	post("/api/track", func(b map[string]any) { robot.Track(num(b, "x"), num(b, "y")) })
 	post("/api/install", func(b map[string]any) { robot.Install() })
 	post("/api/rescan", func(b map[string]any) { robot.Rescan() })
 	post("/api/parts", func(b map[string]any) {
@@ -128,6 +130,20 @@ func main() {
 			}
 			if v, ok := b["manualPort"].(string); ok {
 				c.ManualPort = v
+			}
+			if v, ok := b["flipX"].(bool); ok {
+				c.FlipX = v
+			}
+			if v, ok := b["flipY"].(bool); ok {
+				c.FlipY = v
+			}
+			if v, ok := b["cameras"].([]any); ok {
+				c.Cameras, c.CamChosen = nil, true
+				for _, p := range v {
+					if s, ok := p.(string); ok && len(c.Cameras) < 2 {
+						c.Cameras = append(c.Cameras, s)
+					}
+				}
 			}
 			if v, ok := b["phrases"].([]any); ok {
 				c.Phrases = nil

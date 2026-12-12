@@ -30,6 +30,10 @@ type Config struct {
 	Voice      string   `json:"voice"`
 	Phrases    []string `json:"phrases"`
 	ManualPort string   `json:"manualPort"`
+	Cameras    []string `json:"cameras"` // names of the cameras in the head; empty = guess
+	CamChosen  bool     `json:"camChosen"`
+	FlipX      bool     `json:"flipX"` // face following goes the wrong way sideways
+	FlipY      bool     `json:"flipY"` // ... or up/down
 	Parts      []Part   `json:"parts"`
 }
 

@@ -8,6 +8,7 @@ One Windows program (`Robot Head.exe`), nothing to install:
 - **Installs the Arduino firmware itself.** If a board is plugged in without the firmware, one button loads it (Uno, Nano incl. old bootloader, Mega 2560 are tried in turn; `avrdude` is built in).
 - **Set-up page** teaches it each servo's safe end stops, rest position and pin.
 - **Control page**: sliders, canned moves (yes, no, look around, come alive), and text-to-speech with the jaw moving in time.
+- **Eye cameras**: live view from up to two USB cameras and a "Follow faces" mode (eyes steer to the face, head follows). Face detection runs offline in the window using pico.js (MIT, https://github.com/nenadmarkus/picojs).
 - Reconnects by itself after an unplug. Closes when its window is closed.
 
 ## Layout

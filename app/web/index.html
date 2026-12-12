@@ -71,6 +71,12 @@
   ol, ul { margin: .3rem 0; padding-left: 1.4rem; }
   li { margin: .25rem 0; }
   code { background: #eee9dd; padding: .05rem .3rem; border-radius: .25rem; font-size: .9em; }
+  .cams { display: flex; gap: .6rem; flex-wrap: wrap; margin: .6rem 0; }
+  .cam { position: relative; flex: 1 1 18rem; max-width: 26rem; background: #111; border-radius: .6rem; overflow: hidden; aspect-ratio: 4 / 3; }
+  .cam video, .cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .cam span { position: absolute; left: .5rem; bottom: .4rem; color: #fff; font-size: .8rem; background: #0008; padding: .1rem .4rem; border-radius: .3rem; }
+  details summary { cursor: pointer; color: var(--blue); margin-top: .5rem; }
+  .camPick label { display: block; margin: .3rem 0; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -135,6 +141,24 @@
         <div id="phrases" style="margin-top:.7rem"></div>
         <p class="soft">The sound comes from this computer's speakers. The mouth moves in time.</p>
       </div>
+    </div>
+    <div class="card" id="camCard">
+      <h2>Eyes</h2>
+      <div class="row">
+        <button class="btn blue" id="camBtn">👁 Turn the cameras on</button>
+        <button class="btn" id="followBtn" disabled>Follow faces</button>
+        <span class="soft" id="camTxt"></span>
+      </div>
+      <div class="cams" id="cams" hidden></div>
+      <p class="soft">“Follow faces” makes the eyes and head turn to look at whoever is in front of the robot. The robot must be awake.</p>
+      <details id="camMore" hidden>
+        <summary>Wrong picture, or it looks away from you?</summary>
+        <p>Tick the cameras that are inside the robot's head (two at most):</p>
+        <div class="camPick" id="camPick"></div>
+        <p>If the robot turns <b>away</b> from your face instead of towards it:</p>
+        <label class="chk"><input type="checkbox" id="flipX"> Swap left and right</label><br>
+        <label class="chk"><input type="checkbox" id="flipY"> Swap up and down</label>
+      </details>
     </div>
   </section>
 
@@ -210,6 +234,7 @@
   </section>
 </main>
 
+<script src="pico.js"></script>
 <script>
 let status = { state: 'searching', ports: [], pos: {} };
 let config = null;
@@ -298,6 +323,7 @@ function renderControl() {
   $('#awakeOnly').style.pointerEvents = conn && status.awake ? '' : 'none';
   $('#aliveBtn').classList.toggle('on', !!status.alive);
   $('#aliveBtn').textContent = status.alive ? 'Stop being alive' : 'Come alive';
+  renderCam();
   $('#firstRun').hidden = !config || config.setupDone;
   syncSliders();
 }
@@ -361,6 +387,99 @@ function renderPhrases() {
     config.phrases.splice(+b.dataset.del, 1); api('prefs', { phrases: config.phrases }); renderPhrases();
   };
 }
+
+// ---------- cameras ----------
+let camOn = false, camStreams = [], allCams = [], classify = null, detMem = null, detTimer = null, busyTrack = false, lastFace = 0;
+const camTxt = t => { $('#camTxt').textContent = t; };
+function renderCam() {
+  const can = camOn && camStreams.length && status.state === 'connected' && status.awake;
+  $('#followBtn').disabled = !can && !status.follow;
+  $('#followBtn').classList.toggle('on', !!status.follow);
+  $('#followBtn').textContent = status.follow ? 'Stop following' : 'Follow faces';
+  $('#camBtn').textContent = camOn ? 'Turn the cameras off' : '👁 Turn the cameras on';
+}
+function camStop() {
+  clearInterval(detTimer); detTimer = null;
+  for (const s of camStreams) s.getTracks().forEach(t => t.stop());
+  camStreams = []; camOn = false;
+  $('#cams').hidden = true; $('#cams').innerHTML = ''; $('#camMore').hidden = true; camTxt('');
+  if (status.follow) api('follow', { on: false });
+  renderCam();
+}
+const looksBuiltIn = l => /integrated|built-?in|facetime|front|rear|\bir\b|infrared|virtual|obs/i.test(l);
+async function camStart() {
+  if (!navigator.mediaDevices) { camTxt('This browser cannot use cameras.'); return; }
+  camTxt('Starting…');
+  try { // ask permission once so the cameras tell us their names
+    const s = await navigator.mediaDevices.getUserMedia({ video: true }); s.getTracks().forEach(t => t.stop());
+  } catch (e) {
+    camTxt(e.name === 'NotAllowedError' ? 'The camera was blocked. Press “Allow” when asked, or check no other program is using it.' : 'No camera was found. Is the robot\'s second USB cable plugged in?');
+    return;
+  }
+  allCams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+  let pick = config.camChosen ? allCams.filter(d => (config.cameras || []).includes(d.deviceId)) : [];
+  if (!pick.length) { // guess: anything that is not the computer's own webcam
+    pick = allCams.filter(d => !looksBuiltIn(d.label));
+    if (!pick.length) pick = allCams;
+  }
+  pick = pick.slice(0, 2);
+  $('#cams').innerHTML = ''; camStreams = [];
+  for (const d of pick) {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: d.deviceId }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15 } } });
+      camStreams.push(s);
+      const box = document.createElement('div'); box.className = 'cam';
+      box.innerHTML = '<video autoplay muted playsinline></video><canvas width="320" height="240"></canvas><span></span>';
+      box.querySelector('span').textContent = d.label || 'Camera';
+      box.querySelector('video').srcObject = s;
+      $('#cams').appendChild(box);
+    } catch (e) { /* in use or unplugged: carry on with the others */ }
+  }
+  if (!camStreams.length) { camTxt('The cameras are being used by another program.'); return; }
+  camOn = true; $('#cams').hidden = false; $('#camMore').hidden = false;
+  camTxt(camStreams.length === 1 ? 'One camera on.' : 'Both cameras on.');
+  $('#camPick').innerHTML = allCams.map((d, i) => `<label class="chk"><input type="checkbox" value="${esc(d.deviceId)}" ${pick.includes(d) ? 'checked' : ''}> ${esc(d.label || 'Camera ' + (i + 1))}</label>`).join('');
+  for (const c of document.querySelectorAll('#camPick input')) c.onchange = () => {
+    const ids = [...document.querySelectorAll('#camPick input:checked')].map(x => x.value).slice(0, 2);
+    config.cameras = ids; config.camChosen = true;
+    api('prefs', { cameras: ids }).then(() => { camStop(); camStart(); });
+  };
+  if (!classify) {
+    const buf = await (await fetch('facefinder.bin')).arrayBuffer();
+    classify = pico.unpack_cascade(new Int8Array(buf));
+    detMem = pico.instantiate_detection_memory(4);
+  }
+  detTimer = setInterval(detect, 170);
+  renderCam();
+}
+const work = document.createElement('canvas'); work.width = 320; work.height = 240;
+const wctx = work.getContext('2d', { willReadFrequently: true });
+function detect() {
+  const box = $('#cams .cam'); if (!box) return;
+  const v = box.querySelector('video'); if (!v.videoWidth) return;
+  wctx.drawImage(v, 0, 0, 320, 240);
+  const rgba = wctx.getImageData(0, 0, 320, 240).data, gray = new Uint8Array(320 * 240);
+  for (let i = 0; i < gray.length; i++) gray[i] = (2 * rgba[4 * i] + 7 * rgba[4 * i + 1] + rgba[4 * i + 2]) / 10;
+  let dets = pico.run_cascade({ pixels: gray, nrows: 240, ncols: 320, ldim: 320 }, classify, { shiftfactor: 0.1, minsize: 36, maxsize: 240, scalefactor: 1.1 });
+  dets = pico.cluster_detections(detMem(dets), 0.2).filter(d => d[3] > 50).sort((a, b) => b[2] - a[2]);
+  const o = box.querySelector('canvas').getContext('2d');
+  o.clearRect(0, 0, 320, 240);
+  const f = dets[0];
+  window._lastDet = f || null;
+  if (f) {
+    lastFace = Date.now();
+    o.lineWidth = 3; o.strokeStyle = '#3ddc84'; o.strokeRect(f[1] - f[2] / 2, f[0] - f[2] / 2, f[2], f[2]);
+    if (status.follow && !busyTrack) {
+      busyTrack = true;
+      api('track', { x: (f[1] - 160) / 160, y: (f[0] - 120) / 120 }).then(() => { busyTrack = false; });
+    }
+  }
+  if (status.follow) camTxt(Date.now() - lastFace < 1500 ? 'I can see you.' : 'Looking for a face…');
+}
+$('#camBtn').onclick = () => camOn ? camStop() : camStart();
+$('#followBtn').onclick = () => api('follow', { on: !status.follow });
+$('#flipX').onchange = e => api('prefs', { flipX: e.target.checked });
+$('#flipY').onchange = e => api('prefs', { flipY: e.target.checked });
 
 // ---------- set-up ----------
 function saveParts(done) { return api('parts', { parts: config.parts, setupDone: !!done }).then(buildSliders); }
@@ -458,6 +577,7 @@ async function start() {
   status = r.status; config = r.config;
   $('#logPath').textContent = r.log;
   $('#speed').value = String([30, 60, 120].reduce((a, b) => Math.abs(b - config.speed) < Math.abs(a - config.speed) ? b : a));
+  $('#flipX').checked = !!config.flipX; $('#flipY').checked = !!config.flipY;
   buildSliders(); buildParts(); renderPhrases(); loadVoices(); render();
   lastBoard = status.board;
   const es = new EventSource('/api/events');
