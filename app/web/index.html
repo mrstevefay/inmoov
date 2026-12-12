@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Robot Head</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #f3f1ec; --card: #ffffff; --ink: #1d2733; --soft: #5b6878; --line: #d9d5cb;
+    --go: #1f7a4d; --go-bg: #e2f3ea; --warn: #9a5b00; --warn-bg: #fdf0d5;
+    --bad: #a3261f; --bad-bg: #fbe4e2; --blue: #1c5fa8; --blue-bg: #e3eefb;
+  }
+  * { box-sizing: border-box; }
+  html { font-size: 19px; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.45; }
+  header { background: var(--ink); color: #fff; padding: .7rem 1.2rem; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header h1 { font-size: 1.3rem; margin: 0; font-weight: 600; margin-right: auto; }
+  nav { display: flex; gap: .4rem; }
+  nav button { background: transparent; color: #fff; border: 2px solid transparent; font-size: 1rem; padding: .45rem 1rem; border-radius: .5rem; cursor: pointer; }
+  nav button.on { background: #fff; color: var(--ink); font-weight: 600; }
+  nav button:hover:not(.on) { border-color: #ffffff66; }
+  main { max-width: 60rem; margin: 0 auto; padding: 1rem 1.2rem 3rem; }
+
+  #banner { border-radius: .8rem; padding: 1rem 1.2rem; margin-bottom: 1rem; display: flex; align-items: center; gap: 1rem; border: 2px solid; flex-wrap: wrap; }
+  #banner .icon { font-size: 2.2rem; line-height: 1; }
+  #banner .txt { flex: 1; min-width: 14rem; }
+  #banner b { font-size: 1.2rem; display: block; }
+  #banner.ok { background: var(--go-bg); border-color: var(--go); }
+  #banner.wait { background: var(--blue-bg); border-color: var(--blue); }
+  #banner.warn { background: var(--warn-bg); border-color: var(--warn); }
+  #banner.bad { background: var(--bad-bg); border-color: var(--bad); }
+  .spin { display: inline-block; animation: spin 1.4s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: .8rem; padding: 1rem 1.2rem; margin-bottom: 1rem; }
+  .card h2 { margin: 0 0 .6rem; font-size: 1.15rem; }
+  p { margin: .4rem 0; }
+  .soft { color: var(--soft); font-size: .9rem; }
+
+  button.big, button.btn { font: inherit; border-radius: .6rem; border: 2px solid var(--ink); background: #fff; color: var(--ink); padding: .55rem 1rem; cursor: pointer; font-weight: 600; }
+  button.big { font-size: 1.15rem; padding: .8rem 1.4rem; }
+  button.go { background: var(--go); border-color: var(--go); color: #fff; }
+  button.stop { background: var(--bad); border-color: var(--bad); color: #fff; }
+  button.blue { background: var(--blue); border-color: var(--blue); color: #fff; }
+  button.on { background: var(--ink); color: #fff; }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid #f0a500; outline-offset: 2px; }
+  .row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+
+  .slider { display: grid; grid-template-columns: 11rem 4.5rem 1fr 4.5rem; align-items: center; gap: .6rem; padding: .45rem 0; }
+  .slider .name { font-weight: 600; }
+  .slider .end { color: var(--soft); font-size: .9rem; }
+  .slider .end:first-of-type { text-align: right; }
+  input[type=range] { width: 100%; height: 2.2rem; accent-color: var(--blue); cursor: pointer; }
+  @media (max-width: 640px) { .slider { grid-template-columns: 4rem 1fr 4rem; } .slider .name { grid-column: 1 / -1; } }
+
+  textarea, select, input[type=text] { font: inherit; padding: .5rem .6rem; border: 2px solid var(--line); border-radius: .5rem; background: #fff; color: var(--ink); }
+  textarea { width: 100%; min-height: 4.2rem; resize: vertical; }
+  .phrase { display: inline-flex; margin: .2rem .3rem .2rem 0; }
+  .phrase button { border-radius: .6rem 0 0 .6rem; }
+  .phrase button.x { border-radius: 0 .6rem .6rem 0; border-left: 0; padding: .55rem .6rem; color: var(--soft); }
+
+  .part { border-top: 1px solid var(--line); padding: .9rem 0; }
+  .part:first-of-type { border-top: 0; }
+  .part h3 { margin: 0 0 .3rem; font-size: 1.05rem; }
+  .part .cal { display: grid; grid-template-columns: auto 1fr auto auto; gap: .5rem; align-items: center; margin: .5rem 0; }
+  .part .deg { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 3.2rem; text-align: right; }
+  .part.off .needs { opacity: .35; pointer-events: none; }
+  label.chk { display: inline-flex; gap: .5rem; align-items: center; cursor: pointer; }
+  input[type=checkbox] { width: 1.3rem; height: 1.3rem; }
+  ol, ul { margin: .3rem 0; padding-left: 1.4rem; }
+  li { margin: .25rem 0; }
+  code { background: #eee9dd; padding: .05rem .3rem; border-radius: .25rem; font-size: .9em; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🤖 Robot Head</h1>
+  <nav>
+    <button data-tab="control" class="on">Control</button>
+    <button data-tab="setup">Set-up</button>
+    <button data-tab="help">Help</button>
+  </nav>
+</header>
+
+<main>
+  <div id="banner" class="wait" role="status" aria-live="polite"></div>
+
+  <!-- ================= CONTROL ================= -->
+  <section id="tab-control">
+    <div class="card" id="firstRun" hidden>
+      <h2>First time?</h2>
+      <p>Before moving the head, show the program how far each part can safely move. It takes about five minutes and you only do it once.</p>
+      <p><button class="btn blue" onclick="showTab('setup')">Go to Set-up</button></p>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <button class="big go" id="wakeBtn">☀ Wake up</button>
+        <button class="big stop" id="sleepBtn">⏻ Go to sleep</button>
+        <span class="soft" id="awakeTxt"></span>
+      </div>
+      <p class="soft">“Go to sleep” lets all the motors go limp straight away. Use it if anything looks or sounds wrong.</p>
+    </div>
+
+    <div id="awakeOnly">
+      <div class="card">
+        <h2>Move</h2>
+        <div id="sliders"></div>
+      </div>
+
+      <div class="card">
+        <h2>Actions</h2>
+        <div class="row">
+          <button class="btn" data-act="yes">Nod “yes”</button>
+          <button class="btn" data-act="no">Shake “no”</button>
+          <button class="btn" data-act="look">Look around</button>
+          <button class="btn" data-act="surprise">Surprised</button>
+          <button class="btn" data-act="centre">Face forward</button>
+          <button class="btn" id="aliveBtn">Come alive</button>
+        </div>
+        <p class="soft">“Come alive” makes the head glance about by itself until you press it again.</p>
+      </div>
+
+      <div class="card">
+        <h2>Speak</h2>
+        <textarea id="say" placeholder="Type what the robot should say, then press Say it"></textarea>
+        <div class="row" style="margin-top:.5rem">
+          <button class="btn blue" id="sayBtn">🔊 Say it</button>
+          <button class="btn" id="keepBtn">Keep this phrase</button>
+          <button class="btn" id="hushBtn">Stop talking</button>
+          <select id="voice" aria-label="Voice"></select>
+        </div>
+        <div id="phrases" style="margin-top:.7rem"></div>
+        <p class="soft">The sound comes from this computer's speakers. The mouth moves in time.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= SET-UP ================= -->
+  <section id="tab-setup" hidden>
+    <div class="card">
+      <h2>Teach the program your robot</h2>
+      <p>Every head is built slightly differently. For each part below:</p>
+      <ol>
+        <li>Drag the slider <b>slowly</b>. The part follows it.</li>
+        <li>When the part is as far one way as it can <b>comfortably</b> go, press the matching button (for example “This is fully Left”).</li>
+        <li>Do the same the other way, then for the resting position.</li>
+        <li>Press <b>Try it</b> to check.</li>
+      </ol>
+      <p><b>Stop before a motor strains, buzzes or anything bends.</b> If a different part moves from the one named, change “Plugged into pin”. If nothing moves, tick off “fitted” for parts you have not built.</p>
+      <p class="soft">Everything is saved as you go.</p>
+    </div>
+    <div class="card" id="parts"></div>
+    <div class="card">
+      <div class="row">
+        <button class="big go" id="doneBtn">✔ Finished set-up</button>
+        <button class="btn stop" onclick="api('relax')">Let the motors go limp</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= HELP ================= -->
+  <section id="tab-help" hidden>
+    <div class="card">
+      <h2>How it works</h2>
+      <ol>
+        <li>Plug the robot's power supply in.</li>
+        <li>Plug the robot's USB cable into this computer. Any USB socket will do.</li>
+        <li>Wait for the green “Robot connected” message at the top. The program finds the robot by itself.</li>
+        <li>Press <b>Wake up</b>.</li>
+      </ol>
+      <p>When you are finished, press <b>Go to sleep</b> and close this window.</p>
+    </div>
+    <div class="card">
+      <h2>The robot is not found</h2>
+      <ul>
+        <li>Unplug the USB cable, count to five, plug it back in.</li>
+        <li>Try a different USB socket, and a different cable. Some cables only charge and carry no data.</li>
+        <li>Close any other program that talks to the robot (for example the Arduino program).</li>
+        <li>Make sure this computer is on the internet the first time, so Windows can fetch the driver for the board by itself. Wait a minute after plugging in.</li>
+      </ul>
+      <p>What this computer can see on USB right now:</p>
+      <ul id="portList"></ul>
+      <div class="row">
+        <button class="btn" onclick="api('rescan')">Look again</button>
+        <label>Or choose by hand: <select id="manual"></select></label>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Parts move but something is wrong</h2>
+      <ul>
+        <li><b>Moves too far or not far enough:</b> redo that part in Set-up.</li>
+        <li><b>Twitches or resets when several parts move:</b> the motors need their own power supply (5–6 volts). USB alone cannot power them.</li>
+        <li><b>The wrong part moves:</b> change “Plugged into pin” in Set-up.</li>
+      </ul>
+      <div class="row" style="margin-top:.6rem">
+        <label>Movement speed: <select id="speed">
+          <option value="30">Gentle</option><option value="60">Normal</option><option value="120">Lively</option>
+        </select></label>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Start again</h2>
+      <p>This puts a fresh copy of the robot program onto the board inside the head. It is safe to do at any time.</p>
+      <button class="btn" id="reinstallBtn">Re-install the robot program</button>
+      <p class="soft">If you ask someone for help, send them this file: <code id="logPath"></code></p>
+    </div>
+  </section>
+</main>
+
+<script>
+let status = { state: 'searching', ports: [], pos: {} };
+let config = null;
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function api(name, body) {
+  return fetch('/api/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).catch(() => {});
+}
+
+// ---------- tabs ----------
+function showTab(t) {
+  for (const b of document.querySelectorAll('nav button')) b.classList.toggle('on', b.dataset.tab === t);
+  for (const s of ['control', 'setup', 'help']) $('#tab-' + s).hidden = s !== t;
+  window.scrollTo(0, 0);
+}
+for (const b of document.querySelectorAll('nav button')) b.onclick = () => showTab(b.dataset.tab);
+
+// ---------- banner ----------
+function renderBanner() {
+  const s = status, el = $('#banner');
+  const set = (cls, icon, title, text, btn) => {
+    el.className = cls;
+    el.innerHTML = `<span class="icon">${icon}</span><span class="txt"><b>${title}</b>${text}</span>${btn || ''}`;
+  };
+  const spin = '<span class="spin">⏳</span>';
+  switch (s.state) {
+    case 'connected':
+      set('ok', '✔', 'Robot connected', s.awake ? 'Awake and ready.' : 'Press “Wake up” to begin.'); break;
+    case 'checking':
+      set('wait', spin, 'Found something on USB…', 'Checking whether it is the robot. A few seconds.'); break;
+    case 'nobrain':
+      set('warn', '🔌', 'A board is plugged in, but it does not have the robot program yet',
+        'Press the button and the program is put onto it for you. About one minute. You only do this once.',
+        '<button class="big go" onclick="api(\'install\')">Install the robot program</button>'); break;
+    case 'installing':
+      set('wait', spin, 'Installing the robot program…', 'Do not unplug anything. ' + esc(s.message || '')); break;
+    case 'failed':
+      set('bad', '✖', 'The robot program could not be installed',
+        'Unplug the USB cable, plug it back in, and try again. If it keeps failing, see the Help page.',
+        '<button class="big" onclick="api(\'install\')">Try again</button>'); break;
+    case 'busy':
+      set('warn', '✋', 'Another program is using the robot',
+        'Close any other program that talks to the robot (for example the Arduino program). This one will carry on by itself.'); break;
+    default:
+      set('wait', spin, 'Looking for the robot…',
+        (s.message ? esc(s.message) + ' ' : '') + 'Plug the robot\'s USB cable into this computer. Any USB socket will do.');
+  }
+}
+
+// ---------- control ----------
+const lastSent = {}, dragging = {};
+function buildSliders() {
+  $('#sliders').innerHTML = config.parts.filter(p => p.fitted).map(p => `
+    <div class="slider">
+      <span class="name">${esc(p.name)}</span>
+      <span class="end">${esc(p.labelA)}</span>
+      <input type="range" min="0" max="1000" data-id="${p.id}" aria-label="${esc(p.name)}">
+      <span class="end">${esc(p.labelB)}</span>
+    </div>`).join('');
+  for (const el of document.querySelectorAll('#sliders input')) {
+    const id = el.dataset.id;
+    el.oninput = () => {
+      dragging[id] = Date.now();
+      const now = Date.now();
+      if (now - (lastSent[id] || 0) < 50) { clearTimeout(el._t); el._t = setTimeout(el.oninput, 60); return; }
+      lastSent[id] = now;
+      api('move', { id, pos: el.value / 1000 });
+    };
+  }
+  syncSliders();
+}
+function syncSliders() {
+  for (const el of document.querySelectorAll('#sliders input')) {
+    const id = el.dataset.id;
+    if (Date.now() - (dragging[id] || 0) < 800) continue; // do not fight the user's hand
+    if (status.pos && status.pos[id] != null) el.value = Math.round(status.pos[id] * 1000);
+  }
+}
+function renderControl() {
+  const conn = status.state === 'connected';
+  $('#wakeBtn').disabled = !conn || status.awake;
+  $('#sleepBtn').disabled = !conn;
+  $('#awakeTxt').textContent = !conn ? '' : status.awake ? 'The robot is awake.' : 'The robot is asleep.';
+  $('#awakeOnly').style.opacity = conn && status.awake ? 1 : .4;
+  $('#awakeOnly').style.pointerEvents = conn && status.awake ? '' : 'none';
+  $('#aliveBtn').classList.toggle('on', !!status.alive);
+  $('#aliveBtn').textContent = status.alive ? 'Stop being alive' : 'Come alive';
+  $('#firstRun').hidden = !config || config.setupDone;
+  syncSliders();
+}
+$('#wakeBtn').onclick = () => api('wake');
+$('#sleepBtn').onclick = () => { speechSynthesis.cancel(); api('relax'); };
+$('#aliveBtn').onclick = () => api('alive', { on: !status.alive });
+for (const b of document.querySelectorAll('[data-act]')) b.onclick = () => api('action', { name: b.dataset.act });
+
+// ---------- speech ----------
+let voices = [], flap = null;
+function loadVoices() {
+  voices = speechSynthesis.getVoices();
+  voices.sort((a, b) => (b.lang.startsWith('en') - a.lang.startsWith('en')) || a.name.localeCompare(b.name));
+  const want = config && config.voice;
+  $('#voice').innerHTML = voices.map(v => `<option ${v.name === want ? 'selected' : ''} value="${esc(v.name)}">${esc(v.name.replace(/^Microsoft /, ''))}</option>`).join('');
+  $('#voice').hidden = voices.length === 0;
+}
+if ('speechSynthesis' in window) { speechSynthesis.onvoiceschanged = loadVoices; }
+$('#voice').onchange = () => api('prefs', { voice: $('#voice').value });
+
+function jaw(pos) { if (status.awake) api('jaw', { pos }); }
+function stopFlap() { clearInterval(flap); flap = null; jaw(0); }
+function say(text) {
+  text = (text || '').trim();
+  if (!text || !('speechSynthesis' in window)) return;
+  speechSynthesis.cancel(); stopFlap();
+  const u = new SpeechSynthesisUtterance(text);
+  const v = voices.find(v => v.name === $('#voice').value);
+  if (v) u.voice = v;
+  u.rate = 0.95;
+  let gotBoundary = false, closeT = null;
+  u.onstart = () => {
+    // fallback rhythm for voices that do not report word timing
+    let open = false;
+    flap = setInterval(() => { if (!gotBoundary) { open = !open; jaw(open ? 0.8 : 0.1); } }, 190);
+  };
+  u.onboundary = e => {
+    if (e.name && e.name !== 'word') return;
+    gotBoundary = true;
+    const len = e.charLength || 5;
+    jaw(Math.min(1, 0.5 + len * 0.07));
+    clearTimeout(closeT);
+    closeT = setTimeout(() => jaw(0.1), Math.min(260, 90 + len * 25));
+  };
+  u.onend = u.onerror = () => { clearTimeout(closeT); stopFlap(); };
+  speechSynthesis.speak(u);
+}
+$('#sayBtn').onclick = () => say($('#say').value);
+$('#hushBtn').onclick = () => { speechSynthesis.cancel(); stopFlap(); };
+$('#say').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); say($('#say').value); } };
+$('#keepBtn').onclick = () => {
+  const t = $('#say').value.trim();
+  if (!t || config.phrases.includes(t)) return;
+  config.phrases.push(t); api('prefs', { phrases: config.phrases }); renderPhrases();
+};
+function renderPhrases() {
+  $('#phrases').innerHTML = (config.phrases || []).map((p, i) =>
+    `<span class="phrase"><button class="btn" data-say="${i}">${esc(p.length > 42 ? p.slice(0, 40) + '…' : p)}</button><button class="btn x" data-del="${i}" title="Remove" aria-label="Remove phrase">✕</button></span>`).join('');
+  for (const b of document.querySelectorAll('[data-say]')) b.onclick = () => say(config.phrases[+b.dataset.say]);
+  for (const b of document.querySelectorAll('[data-del]')) b.onclick = () => {
+    config.phrases.splice(+b.dataset.del, 1); api('prefs', { phrases: config.phrases }); renderPhrases();
+  };
+}
+
+// ---------- set-up ----------
+function saveParts(done) { return api('parts', { parts: config.parts, setupDone: !!done }).then(buildSliders); }
+const rawPos = {};
+function buildParts() {
+  const maxPin = status.board === 'MEGA' ? 53 : 13;
+  $('#parts').innerHTML = '<h2>The parts</h2>' + config.parts.map((p, i) => {
+    let pins = '';
+    for (let n = 2; n <= Math.max(maxPin, p.pin); n++) pins += `<option ${n === p.pin ? 'selected' : ''}>${n}</option>`;
+    const at = rawPos[p.id] != null ? rawPos[p.id] : Math.round(p.rest);
+    return `
+    <div class="part ${p.fitted ? '' : 'off'}" data-i="${i}">
+      <h3>${esc(p.name)}</h3>
+      <div class="row">
+        <label class="chk"><input type="checkbox" class="fit" ${p.fitted ? 'checked' : ''}> This part is fitted</label>
+        <label class="needs">Plugged into pin <select class="pin">${pins}</select></label>
+      </div>
+      <div class="needs">
+        <div class="cal">
+          <button class="btn minus" aria-label="A little less">−</button>
+          <input type="range" min="0" max="180" step="1" value="${at}" class="raw" aria-label="${esc(p.name)} position">
+          <button class="btn plus" aria-label="A little more">+</button>
+          <span class="deg">${at}°</span>
+        </div>
+        <div class="row">
+          <button class="btn setA">This is fully ${esc(p.labelA)} <span class="soft">(now ${Math.round(p.a)}°)</span></button>
+          <button class="btn setB">This is fully ${esc(p.labelB)} <span class="soft">(now ${Math.round(p.b)}°)</span></button>
+          <button class="btn setR">This is the resting position <span class="soft">(now ${Math.round(p.rest)}°)</span></button>
+          <button class="btn blue test">Try it</button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  for (const el of document.querySelectorAll('.part')) {
+    const p = config.parts[+el.dataset.i];
+    const raw = el.querySelector('.raw'), deg = el.querySelector('.deg');
+    let t = 0;
+    const move = () => {
+      deg.textContent = raw.value + '°'; rawPos[p.id] = +raw.value;
+      const now = Date.now();
+      if (now - t < 60) { clearTimeout(raw._t); raw._t = setTimeout(move, 70); return; }
+      t = now; api('raw', { id: p.id, angle: +raw.value });
+    };
+    raw.oninput = move;
+    el.querySelector('.minus').onclick = () => { raw.value = +raw.value - 1; move(); };
+    el.querySelector('.plus').onclick = () => { raw.value = +raw.value + 1; move(); };
+    const set = k => () => {
+      p[k] = +raw.value;
+      const lo = Math.min(p.a, p.b), hi = Math.max(p.a, p.b);
+      if (k !== 'rest') p.rest = Math.min(hi, Math.max(lo, p.rest));
+      else { if (p.rest < lo) { p.a < p.b ? p.a = p.rest : p.b = p.rest; } if (p.rest > hi) { p.a > p.b ? p.a = p.rest : p.b = p.rest; } }
+      saveParts().then(buildParts);
+    };
+    el.querySelector('.setA').onclick = set('a');
+    el.querySelector('.setB').onclick = set('b');
+    el.querySelector('.setR').onclick = set('rest');
+    el.querySelector('.fit').onchange = e => { p.fitted = e.target.checked; saveParts().then(buildParts); };
+    el.querySelector('.pin').onchange = e => { p.pin = +e.target.value; saveParts(); };
+    el.querySelector('.test').onclick = async () => {
+      const go = a => { raw.value = Math.round(a); rawPos[p.id] = +raw.value; deg.textContent = raw.value + '°'; return api('raw', { id: p.id, angle: a }); };
+      const pause = ms => new Promise(r => setTimeout(r, ms));
+      const gap = Math.abs(p.a - p.b) / 45 * 1000 + 500;
+      await go(p.rest); await pause(600); await go(p.a); await pause(gap); await go(p.b); await pause(gap); await go(p.rest);
+    };
+  }
+}
+$('#doneBtn').onclick = () => {
+  for (const k in rawPos) delete rawPos[k];
+  config.setupDone = true;
+  saveParts(true).then(() => api('relax')).then(() => { renderControl(); showTab('control'); });
+};
+
+// ---------- help ----------
+function renderHelp() {
+  const ports = status.ports || [];
+  $('#portList').innerHTML = ports.length
+    ? ports.map(p => `<li><b>${esc(p.name)}</b> – ${esc(p.desc)}${p.name === status.port && status.state === 'connected' ? ' ✔ <b>this is the robot</b>' : ''}</li>`).join('')
+    : '<li>Nothing. The cable, the socket or the driver is the problem.</li>';
+  const cur = config ? config.manualPort || '' : '';
+  const sel = $('#manual');
+  if (document.activeElement !== sel)
+    sel.innerHTML = `<option value="">Find it for me (best)</option>` + ports.map(p => `<option ${p.name === cur ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  $('#reinstallBtn').disabled = !status.port || status.state === 'installing';
+}
+$('#manual').onchange = e => { config.manualPort = e.target.value; api('prefs', { manualPort: e.target.value }); };
+$('#speed').onchange = e => api('prefs', { speed: +e.target.value });
+$('#reinstallBtn').onclick = () => { if (confirm('Put a fresh copy of the robot program onto the board? This takes about a minute.')) api('install'); };
+
+// ---------- start ----------
+function render() { renderBanner(); if (config) { renderControl(); renderHelp(); } }
+let lastBoard = null;
+async function start() {
+  const r = await (await fetch('/api/state')).json();
+  status = r.status; config = r.config;
+  $('#logPath').textContent = r.log;
+  $('#speed').value = String([30, 60, 120].reduce((a, b) => Math.abs(b - config.speed) < Math.abs(a - config.speed) ? b : a));
+  buildSliders(); buildParts(); renderPhrases(); loadVoices(); render();
+  lastBoard = status.board;
+  const es = new EventSource('/api/events');
+  es.onmessage = async e => {
+    status = JSON.parse(e.data);
+    if (status.board !== lastBoard) { // board identified: pins may have been defaulted
+      lastBoard = status.board;
+      config = (await (await fetch('/api/state')).json()).config;
+      buildSliders(); buildParts();
+    }
+    render();
+  };
+  es.onerror = () => { $('#banner').className = 'bad'; $('#banner').innerHTML = '<span class="icon">✖</span><span class="txt"><b>The program has stopped</b>Close this window and start Robot Head again.</span>'; };
+}
+start();
+</script>
+</body>
+</html>
